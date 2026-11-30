@@ -54,9 +54,24 @@ function weekdays(a,b){let arr=[],d=parse(a),z=parse(b);while(d<=z){if(d.getDay(
 let study=weekdays(m.s,m.e), done=study.filter(d=>d<today0).length, pct=Math.round(100*Math.min(done,study.length)/study.length);
 document.getElementById("prog").style.width=pct+"%";document.getElementById("progText").textContent=onHoliday?`Учебная часть модуля пройдена · 100%`:`Пройдено ${done} из ${study.length} учебных дней · ${pct}%`;
 function mins(s){let[a,b]=s.split(":").map(Number);return a*60+b}
-function lesson(sub,i,active=false){return `<div class="lesson ${active?"now":""}"><div class="num">${i+1}</div><div><div class="subject">${sub}</div>${teachers[sub]?`<div class="teacher">${teachers[sub]}</div>`:""}</div><div class="time">${times[i][0]}–${times[i][1]}</div></div>`}
+const onlineTests=[
+ {date:"2026-12-01",lesson:2,subject:"Математика"},
+ {date:"2026-12-02",lesson:1,subject:"Биология"},
+ {date:"2026-12-02",lesson:4,subject:"Русский язык"},
+ {date:"2026-12-03",lesson:1,subject:"Английский язык"},
+ {date:"2026-12-03",lesson:5,subject:"Литература"},
+ {date:"2026-12-04",lesson:4,subject:"История"},
+ {date:"2026-12-08",lesson:4,subject:"География"}
+];
+const todaysTests=onlineTests.filter(test=>test.date===key);
+function lesson(sub,i,active=false,onlineTest=false){return `<div class="lesson ${active||onlineTest?"now":""}"><div class="num">${i+1}</div><div><div class="subject">${sub}</div>${teachers[sub]?`<div class="teacher">${teachers[sub]}</div>`:""}${onlineTest?`<div class="teacher"><strong>Онлайн-тестирование</strong></div>`:""}</div><div class="time">${times[i][0]}–${times[i][1]}</div></div>`}
 let dow=now.getDay(), lessons=(!onHoliday&&sch[dow])?sch[dow]:[], cur=now.getHours()*60+now.getMinutes();
-document.getElementById("today").innerHTML=lessons.length?lessons.map((s,i)=>lesson(s,i,cur>=mins(times[i][0])&&cur<=mins(times[i][1]))).join(""):`<div class="note">${onHoliday?"Сегодня каникулы. Никаких уроков 😁":"Сегодня занятий нет 🎉"}</div>`;
+const testSummary=todaysTests.length
+ ? `<div class="event todayEvent" style="display:block;margin-bottom:8px"><div class="eventTitle">Онлайн-тестирования сегодня: ${todaysTests.length}</div><div class="eventText">${todaysTests.map(test=>test.subject).join(" · ")}</div></div>`
+ : "";
+document.getElementById("today").innerHTML=lessons.length
+ ? testSummary+lessons.map((s,i)=>lesson(s,i,cur>=mins(times[i][0])&&cur<=mins(times[i][1]),todaysTests.some(test=>test.lesson===i+1&&test.subject===s))).join("")
+ : `<div class="note">${onHoliday?"Сегодня каникулы. Никаких уроков 😁":"Сегодня занятий нет 🎉"}</div>`;
 document.getElementById("finish").textContent=lessons.length?`до ${times[lessons.length-1][1]}`:"отдыхаем";
 let ai=lessons.findIndex((s,i)=>cur>=mins(times[i][0])&&cur<=mins(times[i][1])), ni=lessons.findIndex((s,i)=>cur<mins(times[i][0]));
 document.getElementById("status").textContent=ai>=0?`Сейчас: ${lessons[ai]} · до ${times[ai][1]}`:ni>=0?`Следующий: ${lessons[ni]} · в ${times[ni][0]}`:lessons.length?"На сегодня всё ✨":"";
@@ -113,8 +128,22 @@ const birthdays=[
 ];
 const eventCard=e=>{let d=parse(e.date);return `<div class="event ${e.date==key?"todayEvent":""}"><div class="eventDate">${d.getDate()} ${months[d.getMonth()].slice(0,3)}<span class="eventWeekday">${w[d.getDay()]}</span></div><div><div class="eventTitle">${e.title}</div>${e.text?`<div class="eventText">${e.text}</div>`:""}${e.time?`<span class="eventTime">${e.time}</span>`:""}${e.url?`<br><a class="eventLocation" href="${e.url}" target="_blank" rel="noopener noreferrer">📍 Открыть локацию</a>`:""}</div></div>`};
 const upcoming=events.filter(e=>parse(e.date)>=today0);
-document.getElementById("events").innerHTML=upcoming.length?upcoming.slice(0,3).map(eventCard).join(""):`<div class="emptyEvents">На этот учебный год будущих общешкольных мероприятий пока нет.</div>`;
-document.getElementById("eventsBadge").textContent=upcoming.length?`${upcoming.length} впереди`:"всё прошло";
+function renderUpcoming(){
+ const current=new Date();
+ const currentDate=iso(current);
+ const currentMinute=current.getHours()*60+current.getMinutes();
+ const schoolEvents=events.filter(event=>event.date>=currentDate);
+ const tests=onlineTests.filter(test=>test.date>currentDate||
+  (test.date===currentDate&&currentMinute<mins(times[test.lesson-1][1])));
+ const cards=[...schoolEvents.slice(0,3),...tests.map(test=>({
+  date:test.date,title:`Онлайн-тестирование · ${test.subject}`,text:`${test.lesson}-й урок`
+ }))].sort((a,b)=>a.date.localeCompare(b.date));
+ const count=schoolEvents.length+tests.length;
+ document.getElementById("events").innerHTML=cards.length?cards.map(eventCard).join(""):`<div class="emptyEvents">На этот учебный год будущих общешкольных мероприятий пока нет.</div>`;
+ document.getElementById("eventsBadge").textContent=count?`${count} впереди`:"всё прошло";
+}
+renderUpcoming();
+setInterval(renderUpcoming,30000);
 const calendarItems=[...upcoming,...birthdays.filter(e=>parse(e.date)>=today0).map(e=>({...e,birthday:true}))].sort((a,b)=>a.date.localeCompare(b.date));
 const grouped=calendarItems.reduce((acc,e)=>{let d=parse(e.date),id=`${d.getFullYear()}-${d.getMonth()}`;(acc[id]??={date:d,items:[]}).items.push(e);return acc},{});
 document.getElementById("yearCalendar").innerHTML=Object.values(grouped).map(g=>`<div class="monthGroup"><div class="monthTitle">${monthNames[g.date.getMonth()]} ${g.date.getFullYear()}</div>${g.items.map(e=>`<div class="monthEvent ${e.birthday?"birthday":""}"><div class="monthDay">${parse(e.date).getDate()}</div><div class="monthEventTitle">${e.birthday?"🎂 День рождения · ":""}${e.title}${e.time?` · ${e.time}`:""}</div></div>`).join("")}</div>`).join("")||`<div class="emptyEvents">Новых событий пока нет.</div>`;
